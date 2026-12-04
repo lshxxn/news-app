@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>뉴스 한눈에</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{--ink:#14181f;--sub:#5b6472;--line:#e3e7ee;--accent:#1d4ed8;--bg:#f1f3f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans KR',system-ui,sans-serif}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+.app{max-width:480px;margin:0 auto;background:#fff;min-height:100vh}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:2;scrollbar-width:none}
+.tabs::-webkit-scrollbar,.chips::-webkit-scrollbar,.track::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;height:52px;padding:0 18px;background:none;border:none;border-bottom:3px solid transparent;font-size:16px;font-weight:500;color:var(--sub);white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column}
+.thumb{height:210px;background:#dfe5ee center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#3f4a5a}
+.slide-text{padding:16px 20px 0;display:flex;flex-direction:column;gap:8px}
+.kicker{font-size:12px;font-weight:700;color:var(--accent)}
+.headline{font-size:21px;font-weight:700;line-height:1.35;min-height:57px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{font-size:13px;color:var(--sub)}
+.dots{display:flex;justify-content:center;gap:4px;padding:6px 0 8px}
+.dot{width:44px;height:28px;background:none;border:none;padding:0;display:flex;align-items:center;justify-content:center}
+.dot span{display:block;width:6px;height:6px;border-radius:3px;background:#aab3c2;transition:width .2s}
+.dot[aria-current="true"] span{width:20px;background:var(--accent)}
+.gap{height:8px;background:var(--bg)}
+.section{padding:18px 0 24px;display:flex;flex-direction:column;gap:12px}
+.section h1{margin:0;padding:0 20px;font-size:17px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 20px;scrollbar-width:none}
+.chip{flex-shrink:0;height:44px;padding:0 16px;border-radius:22px;border:1px solid #c9d0db;background:#fff;color:var(--ink);font-size:14px;font-weight:500}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.list{display:flex;flex-direction:column;padding:0 20px}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid #eceff4}
+.no{width:22px;height:22px;flex-shrink:0;border-radius:4px;background:var(--sub);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.row:nth-child(-n+2) .no{background:var(--accent)}
+.row-title{flex:1;min-width:0;font-size:15px;line-height:1.4}
+.more{align-self:flex-end;margin-right:20px;font-size:13px;font-weight:500;color:var(--accent);min-height:44px;display:flex;align-items:center}
+.note{padding:28px 20px;font-size:14px;color:var(--sub);text-align:center;line-height:1.6}
+.foot{padding:16px 20px 32px;font-size:12px;color:var(--sub);line-height:1.6;background:var(--bg)}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="tabs" id="tabs" aria-label="카테고리"></nav>
+
+  <section aria-label="주요 헤드라인">
+    <div class="track" id="track"></div>
+    <div class="dots" id="dots"></div>
+  </section>
+
+  <div class="gap"></div>
+
+  <section class="section" aria-label="언론사별 주요 뉴스">
+    <h1>언론사별 주요 뉴스</h1>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="list"></div>
+    <a class="more" id="more" href="#" target="_blank" rel="noopener"></a>
+  </section>
+
+  <footer class="foot">기사 제목과 이미지의 저작권은 각 언론사에 있습니다. 제목을 누르면 해당 언론사 사이트의 원문으로 이동합니다.</footer>
+</div>
+
+<script>
+// ───────── 여기만 고치면 탭 이름과 슬라이드 속도를 바꿀 수 있습니다 ─────────
+var CATS = [
+  { id: 'politics', label: '정치' }, { id: 'economy', label: '경제' },
+  { id: 'realestate', label: '부동산' }, { id: 'stock', label: '주식' },
+  { id: 'sports', label: '스포츠' }, { id: 'world', label: '세계' },
+  { id: 'ent', label: '연예' }, { id: 'it', label: 'IT·과학' }
+];
+var PRESSES = [
+  { id: 'chosun', name: '조선일보' }, { id: 'donga', name: '동아일보' },
+  { id: 'hani', name: '한겨레' }, { id: 'khan', name: '경향신문' },
+  { id: 'mk', name: '매일경제' }, { id: 'segye', name: '세계일보' },
+  { id: 'newsis', name: '뉴시스' }
+];
+var SLIDE_SECONDS = 3.5;
+// ─────────────────────────────────────────────────────────────────────────
+
+var $ = function (id) { return document.getElementById(id); };
+var state = { cat: CATS[0].id, press: PRESSES[0].id, slide: 0, count: 0, timer: null };
+
+function el(tagName, props, children) {
+  var n = document.createElement(tagName);
+  Object.keys(props || {}).forEach(function (k) {
+    if (k === 'text') n.textContent = props[k];
+    else if (k === 'on') Object.keys(props.on).forEach(function (e) { n.addEventListener(e, props.on[e]); });
+    else n.setAttribute(k, props[k]);
+  });
+  (children || []).forEach(function (c) { n.appendChild(c); });
+  return n;
+}
+function ago(t) {
+  if (!t) return '';
+  var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return '방금 전';
+  if (m < 60) return m + '분 전';
+  if (m < 60 * 24) return Math.round(m / 60) + '시간 전';
+  return Math.round(m / 1440) + '일 전';
+}
+function note(target, message) {
+  target.replaceChildren(el('p', { class: 'note', text: message }));
+}
+function getJson(url) {
+  return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+}
+
+function drawTabs() {
+  $('tabs').replaceChildren.apply($('tabs'), CATS.map(function (c) {
+    return el('button', { class: 'tab', role: 'tab', 'aria-selected': String(c.id === state.cat), text: c.label,
+      on: { click: function () { state.cat = c.id; drawTabs(); loadHeadlines(); } } });
+  }));
+}
+function drawChips() {
+  $('chips').replaceChildren.apply($('chips'), PRESSES.map(function (p) {
+    return el('button', { class: 'chip', 'aria-pressed': String(p.id === state.press), text: p.name,
+      on: { click: function () { state.press = p.id; drawChips(); loadPress(); } } });
+  }));
+}
+
+function goTo(i) {
+  if (!state.count) return;
+  state.slide = (i + state.count) % state.count;
+  var track = $('track');
+  track.scrollTo({ left: track.clientWidth * state.slide, behavior: 'smooth' });
+  markDot();
+}
+function markDot() {
+  Array.prototype.forEach.call($('dots').children, function (d, i) {
+    d.setAttribute('aria-current', String(i === state.slide));
+  });
+}
+function startTimer() {
+  clearInterval(state.timer);
+  state.timer = setInterval(function () { if (!document.hidden) goTo(state.slide + 1); }, SLIDE_SECONDS * 1000);
+}
+
+function loadHeadlines() {
+  var cat = state.cat;
+  var label = CATS.filter(function (c) { return c.id === cat; })[0].label;
+  clearInterval(state.timer);
+  state.count = 0; state.slide = 0;
+  $('dots').replaceChildren();
+  note($('track'), '헤드라인을 불러오는 중입니다…');
+  getJson('/api/news?cat=' + cat).then(function (data) {
+    if (cat !== state.cat) return;
+    var items = data.items || [];
+    if (!items.length) { note($('track'), '지금은 이 분야의 뉴스를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.'); return; }
+    state.count = items.length;
+    $('track').replaceChildren.apply($('track'), items.map(function (it) {
+      var thumb = el('div', { class: 'thumb', text: it.image ? '' : it.press });
+      if (it.image) {
+        var probe = new Image();
+        probe.referrerPolicy = 'no-referrer';
+        probe.onload = function () { thumb.style.backgroundImage = 'url("' + it.image.replace(/"/g, '%22') + '")'; };
+        probe.onerror = function () { thumb.textContent = it.press; };
+        probe.src = it.image;
+      }
+      return el('a', { class: 'slide', href: it.link, target: '_blank', rel: 'noopener' }, [
+        thumb,
+        el('div', { class: 'slide-text' }, [
+          el('span', { class: 'kicker', text: label + ' · 헤드라인' }),
+          el('span', { class: 'headline', text: it.title }),
+          el('span', { class: 'meta', text: [it.press, ago(it.time)].filter(Boolean).join(' · ') })
+        ])
+      ]);
+    }));
+    $('track').scrollLeft = 0;
+    $('dots').replaceChildren.apply($('dots'), items.map(function (_, i) {
+      return el('button', { class: 'dot', 'aria-label': (i + 1) + '번째 헤드라인 보기',
+        on: { click: function () { goTo(i); startTimer(); } } }, [el('span')]);
+    }));
+    markDot();
+    startTimer();
+  }).catch(function () {
+    if (cat === state.cat) note($('track'), '헤드라인을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  });
+}
+
+function loadPress() {
+  var id = state.press;
+  var name = PRESSES.filter(function (p) { return p.id === id; })[0].name;
+  $('more').textContent = '';
+  note($('list'), name + ' 뉴스를 불러오는 중입니다…');
+  getJson('/api/news?press=' + id).then(function (data) {
+    if (id !== state.press) return;
+    var items = data.items || [];
+    if (!items.length) { note($('list'), name + ' 뉴스를 지금은 불러올 수 없습니다.'); return; }
+    $('list').replaceChildren.apply($('list'), items.map(function (it, i) {
+      return el('a', { class: 'row', href: it.link, target: '_blank', rel: 'noopener' }, [
+        el('span', { class: 'no', text: String(i + 1) }),
+        el('span', { class: 'row-title', text: it.title })
+      ]);
+    }));
+    $('more').href = data.site || '#';
+    $('more').textContent = name + ' 사이트 바로가기 ›';
+  }).catch(function () {
+    if (id === state.press) note($('list'), name + ' 뉴스를 불러오지 못했습니다.');
+  });
+}
+
+// 손으로 밀어서 넘겼을 때도 점 표시를 맞춥니다.
+var scrollWait;
+$('track').addEventListener('scroll', function () {
+  clearTimeout(scrollWait);
+  scrollWait = setTimeout(function () {
+    var track = $('track');
+    if (!state.count || !track.clientWidth) return;
+    state.slide = Math.round(track.scrollLeft / track.clientWidth);
+    markDot();
+  }, 120);
+});
+$('track').addEventListener('touchstart', function () { startTimer(); }, { passive: true });
+
+drawTabs();
+drawChips();
+loadHeadlines();
+loadPress();
+</script>
+</body>
+</html>
